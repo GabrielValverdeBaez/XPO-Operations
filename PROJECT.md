@@ -20,6 +20,7 @@ freshness: evolving
 execution_environment:
 - local
 - web
+- browser
 duration_profile: medium
 collaboration_model: human-agent
 agent_suitability: high
@@ -29,7 +30,7 @@ compliance_sensitivity: medium
 change_rate: medium
 route_depth: M
 created_at: '2026-10-20'
-updated_at: '2026-10-20'
+updated_at: '2026-12-01'
 ---
 # XPO Load Studio - Proyecto
 
@@ -49,7 +50,7 @@ Texto conforme al formato aprobado y registro de 26 columnas contrastado con la 
 ### O-004 Extensibilidad
 Parsers, reglas por cliente, historial, OCR y precios separados de los renderizadores.
 ### O-005 Privacidad y operacion
-Ejecucion local, futuro Mac mini y acceso privado, sin exposicion publica.
+Ejecucion local y acceso privado, sin exposicion publica. Destino final (01/12/2026): navegador del portatil corporativo Windows, previa autorizacion, sin instalar Python, Docker, Node, VPN ni herramientas de desarrollo. Procesamiento determinista en el navegador; Cloudflare solo como alternativa autorizada para servir codigo (D-004).
 
 ## Scope
 Ingesta, modelo tipado, trazabilidad, reglas deterministas, revision, doble salida, importacion, pruebas y persistencia. La autorizacion de implementacion autonoma sustituye la antigua fase de solo documentos. Ver ROUTE para cobertura real, no solo intencion.
@@ -61,7 +62,7 @@ Publicacion automatica en Wtransnet, escritura de FOTE, sustituir decisiones com
 No datos reales ni original XLS en GitHub publico. Datos actuales prevalecen sobre defaults. ADR solo explicito o regla confirmada. Dos precios independientes; un unico mercado estimado o pendiente. CP no inventados. Sin fusion automatica de ramas ni acceso publico. La aceptacion operativa, cambios comerciales y configuracion de red requieren intervencion explicita cuando corresponda.
 
 ## Critical Assumptions
-La plantilla ha sido auditada directamente (hash y DV persistidos). Variaciones de FOTE siguen exigiendo fixtures. No existen tarifas reales ni cinco pares operativos aceptados nuevos. Mac mini/Tailscale no han sido desplegados en esta ejecucion. Estos pendientes no bloquean desarrollar en rama; si bloquean declarar produccion lista.
+La plantilla ha sido auditada directamente (hash y DV persistidos). Variaciones de FOTE siguen exigiendo fixtures. No existen tarifas reales ni cinco pares operativos aceptados nuevos. Mac mini/Tailscale no han sido desplegados en esta ejecucion. Las seis skills XPO originales no estan en el equipo de desarrollo; la comparacion de reglas usa la skill consolidada (docs/rule-conflicts.md). Estos pendientes no bloquean desarrollar en rama; si bloquean declarar produccion lista.
 
 ## Gates
 No liberar como MVP operativo hasta pruebas de navegador, pegado y ejemplos revisados. No reducir los limites comerciales, de privacidad o de envio. Replan y decision de stack en docs/DECISIONS.md.
