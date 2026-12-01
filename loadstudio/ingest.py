@@ -9,10 +9,16 @@ import re
 import zipfile
 from .models import Load, Place, Window
 from .engine import COUNTRIES, normalized
+from .rules_pack import PACK
 
-MONTHS={m:i for i,vs in enumerate([('jan','ene'),('feb',),('mar',),('apr','abr'),('may',),('jun',),('jul',),('aug','ago'),('sep',),('oct',),('nov',),('dec','dic')],1) for m in vs}
-GOODS={'OIL':('Aceite','Oil'),'WATER':('Agua','Water'),'ACEITE':('Aceite','Oil'),'AGUA':('Agua','Water'),
-       'ROPA':('Ropa','Clothing'),'CLOTHING':('Ropa','Clothing')}
+# Parsing vocabulary comes from rules/xpo-rules-pack.json (shared with the browser engine).
+PARSING=PACK.parsing
+MONTHS={m:i for i,vs in enumerate(PARSING.months,1) for m in vs}
+GOODS={k:tuple(v) for k,v in PARSING.goods.items()}
+COUNTRY_CODE_RE=re.compile(r'\b('+'|'.join(map(re.escape,COUNTRIES))+r')\b',re.I)
+FOTE_SERVICE_RE=re.compile(r'('+'|'.join(map(re.escape,PARSING.fote_service_codes))+r')\b')
+TSV_SERVICES={label:service for service,label in PACK.output.service_tsv.items()}
+FORMULA_PREFIXES=tuple(PACK.validation.formula_prefixes)
 
 def numeric(text):
     s=str(text).strip().replace('\u00a0','').replace(' ','')
@@ -44,7 +50,7 @@ def parse_window(text):
 
 def parse_place(text):
     s=' '.join(text.split());p=Place()
-    iso=re.search(r'\b(ES|PT|FR|DE|IT|NL|BE|GB)\b',s,re.I)
+    iso=COUNTRY_CODE_RE.search(s)
     if iso:p.country=COUNTRIES[iso[1].upper()];s=s[:iso.start()]+s[iso.end():]
     cp=re.search(r'\b([0-9]{4}-[0-9]{3}|[0-9]{5}|[0-9]{4})\b',s)
     if cp:p.postcode=cp[1];s=s[:cp.start()]+s[cp.end():]
@@ -98,7 +104,7 @@ def fote(text):
     data['vehicle']=one('vehicle',after('Equipment Type'))
     service=one('service_code',after('Customer Service Type'))
     if service:
-        match=re.match(r'(T100|TR014|NTIE1|NT214|NT014)\b',service)
+        match=FOTE_SERVICE_RE.match(service)
         if match:data['service_code']=match[1]
     weights=re.findall(r'([0-9][0-9 .,]*)\s*kg\(s\)',s,re.I)
     try:
@@ -126,12 +132,7 @@ def fote(text):
         data['stop_count']=int(stop_match[1]);warning('stop_count','Hay mas de dos paradas: no exportar como ruta directa')
     return data,issues
 
-LABELS={'REFERENCIA':'reference','REF':'reference','CLIENTE':'customer','CUSTOMER':'customer','ORIGEN':'origin','ORIGIN':'origin',
-        'DESTINO':'destination','DESTINATION':'destination','RECOGIDA':'pickup','PICKUP':'pickup','CARGA':'pickup',
-        'DESCARGA':'delivery','DELIVERY':'delivery','PESO':'weight_kg','WEIGHT':'weight_kg','ML':'linear_meters',
-        'METROS':'linear_meters','VEHICULO':'vehicle','VEHICLE':'vehicle','SERVICIO':'service','SERVICE':'service',
-        'PRECIO CLIENTE':'client_price_eur','CLIENT PRICE':'client_price_eur','MERCANCIA':'goods_es','GOODS':'goods_es','ADR':'adr',
-        'PALETIZADO':'palletized','PALETS':'pallets','PARADAS':'stop_count','STOPS':'stop_count'}
+LABELS=dict(PARSING.labels)
 
 def free_text(text):
     s=clean(text);data={};issues=[];seen={}
@@ -161,11 +162,11 @@ def free_text(text):
                 data[field]=numeric(unit[1])*(1 if unit[2].lower()=='kg' else 1000)
             elif field in ('linear_meters','client_price_eur'):data[field]=numeric(re.sub(r'(\s*m|\s*\u20ac|\s*EUR)$','',value,flags=re.I))
             elif field in ('adr','palletized'):
-                lookup={'S':True,'SI':True,'YES':True,'N':False,'NO':False}
+                lookup=PARSING.yes_no
                 if normalized(value) not in lookup:raise ValueError('Usar S o N; vacio no significa N')
                 data[field]=lookup[normalized(value)]
             elif field=='service':
-                options={'FTL':'FTL','GRUPAJE':'GROUPAGE','GROUPAGE':'GROUPAGE','RIGID':'RIGID'}
+                options=PARSING.services
                 if normalized(value) not in options:raise ValueError('Servicio no reconocido')
                 data[field]=options[normalized(value)]
             elif field in ('pallets','stop_count'):data[field]=int(value)
@@ -183,7 +184,7 @@ def parse(text,mode='auto'):
     parts=re.split(r'(?im)(?=^\s*Order\s*#\s+[0-9]+\s+)',clean(text)) if use_fote else [text]
     parts=[p for p in parts if re.search(r'Order\s*#',p,re.I)] if use_fote else parts
     if not parts:parts=[text]
-    if len(parts)>50:raise ValueError('Maximo 50 cargas por lote')
+    if len(parts)>PARSING.max_batch_loads:raise ValueError(f'Maximo {PARSING.max_batch_loads} cargas por lote')
     out=[]
     for part in parts:
         data,issues=(fote(part) if use_fote else free_text(part))
@@ -199,11 +200,8 @@ def parse(text,mode='auto'):
         out.append({'load':load.model_dump(mode='json'),'issues':issues,'adapter':'fote' if use_fote else 'text'})
     return out
 
-FIELD_MAP={'Referencia':'reference','Fecha disponibilidad':'pickup.date','Pa\u00eds origen':'origin.country','CP origen':'origin.postcode',
- 'Localidad origen':'origin.locality','Pa\u00eds destino':'destination.country','CP destino':'destination.postcode','Localidad destino':'destination.locality',
- 'Tipo Bolsa':'service','Tipo Vehiculo':'vehicle','Paradas':'stop_count','Stops':'stop_count','Peso':'weight_t','Largo':'linear_meters','Adr':'adr','Paletizado':'palletized'}
-IMPORT_FIELDS={'reference','customer','origin.country','origin.postcode','origin.locality','origin.center','destination.country','destination.postcode','destination.locality',
- 'pickup.date','pickup.start','pickup.end','delivery.date','delivery.start','delivery.end','service','vehicle','weight_kg','weight_t','linear_meters','adr','palletized','goods_es','goods_en','client_price_eur','stop_count'}
+FIELD_MAP=dict(PARSING.xlsx_field_map)
+IMPORT_FIELDS=set(PARSING.xlsx_import_fields)
 
 def workbook_preview(raw):
     if len(raw)>5_000_000:raise ValueError('Excel demasiado grande (maximo 5 MB)')
@@ -225,7 +223,7 @@ def workbook_preview(raw):
     return result
 
 def import_rows(rows,mapping):
-    if len(rows)>50:raise ValueError('Maximo 50 filas')
+    if len(rows)>PARSING.max_batch_loads:raise ValueError(f'Maximo {PARSING.max_batch_loads} filas')
     if set(mapping)-IMPORT_FIELDS:raise ValueError('Mapeo con campos desconocidos')
     if len(set(mapping.values()))!=len(mapping):raise ValueError('Una columna asignada a dos campos')
     if any(not isinstance(i,int) or i<0 or i>=40 for i in mapping.values()):raise ValueError('Indice de columna invalido')
@@ -236,7 +234,7 @@ def import_rows(rows,mapping):
         for field,index in mapping.items():
             value=row[index] if index<len(row) else None
             if value is None or value=='':continue
-            if isinstance(value,str) and value.lstrip().startswith(('=','+','-','@')):
+            if isinstance(value,str) and value.lstrip().startswith(FORMULA_PREFIXES):
                 issues.append({'field':field,'message':'Formula rechazada: copiar un valor verificado','severity':'error'});continue
             if field.endswith('postcode') and not isinstance(value,str):
                 issues.append({'field':field,'message':'CP numerico: posibles ceros perdidos; revisar','severity':'error'});continue
@@ -251,7 +249,7 @@ def import_rows(rows,mapping):
                 elif field in ('adr','palletized'):
                     if str(value).upper() not in ('S','N'):raise ValueError('S/N invalido')
                     value=str(value).upper()=='S'
-                elif field=='service':value={'Tr\u00e1ilers Completos':'FTL','Grupajes':'GROUPAGE','R\u00edgidos Completos':'RIGID'}.get(value,value)
+                elif field=='service':value=TSV_SERVICES.get(value,value)
                 elif field.endswith('.date'):
                     try:value=date.fromisoformat(str(value)[:10]).isoformat()
                     except ValueError:value=parse_window(str(value)).date.isoformat()

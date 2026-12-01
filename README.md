@@ -20,6 +20,10 @@ La primera instalacion necesita Internet para paquetes Python. Despues, con el e
 
 Abrir la URL que imprime el programa, incluido el fragmento `#token=...`. El servidor escucha **solo en 127.0.0.1:8765**. No cambiar a 0.0.0.0 ni publicar el token.
 
+## Reglas
+
+Todos los datos de reglas (clientes, centros, servicios, defaults, contrato de texto/TSV y vocabulario de parsers) estan en `rules/xpo-rules-pack.json`, validado por `loadstudio/rules_pack.py` y ligado por hash a la plantilla auditada. El motor Python lo aplica y el futuro motor de navegador (D-004) lo compartira. Conflictos pendientes con la skill XPO: [docs/rule-conflicts.md](docs/rule-conflicts.md).
+
 ## Funciones implementadas
 
 FOTE completo y multiples ordenes separadas; formulario; texto con etiquetas y rutas con flecha; importacion XLSX con mapeo y deteccion de formulas; reglas exactas por cliente; paradas intermedias ordenadas; calculo de ML por dimensiones confirmadas; patron Norauto multientrega; texto enriquecido/Markdown; validacion TSV; historial SQLite con revisiones y duplicados; reglas con control de versiones y restauracion; backups; OCR local opcional; tarifas por corredor aportadas por el operador.
