@@ -10,28 +10,28 @@ import unicodedata
 from pathlib import Path
 from .models import Load, Issue, Rules, CorridorRate
 from .route_features import CENTER_CODES, PORTUGUESE_CENTERS, LOCALITY_CODES, route_places, dimension_meters, norauto_matches, route_issues
+from .rules_pack import PACK, AUDIT, ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
-AUDIT = json.loads((ROOT/'evidence/template-audit.json').read_text(encoding='utf-8'))
+# All rule data comes from rules/xpo-rules-pack.json; this module only applies it.
 HEADERS = AUDIT['headers']
 CATALOG = {k:[row[0] for row in v if row and row[0] is not None] for k,v in AUDIT['catalogs'].items()}
-DEFAULT_RULES = Rules(revision=1, reason='Reglas del operador confirmadas el 20/10/2026', notes={
- 'SEB':'Adelantar hora de posicionamiento. Indicar matr\u00edculas.',
- 'TCL':'Indicar matr\u00edculas.', 'MATTEL':'Indicar matr\u00edculas y nombre del conductor.'
-}, enabled={k:True for k in ['defaults','lg','diversey','danone','loreal','pepco','norauto','goods','centers']})
-COUNTRIES={'ES':'Espa\u00f1a','PT':'Portugal','FR':'Francia','DE':'Alemania','IT':'Italia','NL':'Holanda','BE':'B\u00e9lgica','GB':'Reino Unido'}
+DEFAULT_RULES = Rules(revision=PACK.default_rules.revision, reason=PACK.default_rules.reason, notes=dict(PACK.default_rules.notes),
+                      enabled={k:True for k in PACK.default_rules.enabled})
+COUNTRIES=dict(PACK.countries)
 NOTES_KEYS=set(DEFAULT_RULES.notes)
+CUSTOMER_ALIASES=dict(PACK.customers.aliases)
+CR=PACK.customer_rules
+DEF=PACK.defaults
+OUT=PACK.output
+VAL=PACK.validation
+SPAIN,PORTUGAL=COUNTRIES['ES'],COUNTRIES['PT']
 
 
 def normalized(s):
     return ''.join(c for c in unicodedata.normalize('NFKD',str(s or '')) if not unicodedata.combining(c)).upper().strip()
 
 def client_id(s):
-    aliases={'LG':'LG','LX PANTOS':'LG','LG ELECTRONICS':'LG','GROUPE SEB':'SEB','TCL':'TCL','MATTEL':'MATTEL',
-             'DIVERSEY':'DIVERSEY','AGUAS DANONE':'DANONE','DANONE SIGUENZA':'DANONE_SIGUENZA',
-             "L'OREAL":'LOREAL','LOREAL':'LOREAL','PEPCO':'PEPCO','NORAUTO':'NORAUTO','FASSA':'FASSA',
-             'MANGO':'MANGO','ID LOGISTICS':'IDLOG','XPO TRANSPORT SOLUTIONS SPAIN SL':'XPO'}
-    return aliases.get(normalized(s))
+    return CUSTOMER_ALIASES.get(normalized(s))
 
 def check_rules(rules):
     if set(rules.notes)!=NOTES_KEYS or set(rules.enabled)!=set(DEFAULT_RULES.enabled):
@@ -51,24 +51,25 @@ def rule_apply(raw: Load, rules: Rules):
         if p.country in COUNTRIES: p.country=COUNTRIES[p.country]
         if rules.enabled['centers']:
             center=normalized(p.center)
-            expected_country='Portugal' if center in PORTUGUESE_CENTERS else 'Espa\u00f1a'
+            expected_country=PORTUGAL if center in PORTUGUESE_CENTERS else SPAIN
             if center in CENTER_CODES and p.country and p.country!=expected_country:
                 issues.append(Issue(field=label+'.country',message='Pais incompatible con el centro identificado: revisar la contradiccion',severity='error'))
             else:
                 fill(p,'postcode',CENTER_CODES.get(center),label+'.postcode','center_exact')
                 fill(p,'postcode',LOCALITY_CODES.get((normalized(p.country),normalized(p.locality))),label+'.postcode','locality_confirmed_alias')
-    codes={'T100':'FTL','TR014':'FTL','NTIE1':'FTL','NT214':'GROUPAGE'}
-    fill(load,'service',codes.get(normalized(load.service_code)),'service','service_exact')
-    if normalized(load.vehicle)=='TAUTLINER STANDARD': load.vehicle='Trailer';fill(load,'body','Tautliner','body','equipment_exact')
+    fill(load,'service',PACK.services.codes.get(normalized(load.service_code)),'service','service_exact')
+    alias=PACK.services.vehicle_aliases.get(normalized(load.vehicle))
+    if alias: load.vehicle=alias.vehicle;fill(load,'body',alias.body,'body','equipment_exact')
     if rules.enabled['defaults']:
-        if load.service != 'RIGID': fill(load,'vehicle','Trailer','vehicle','default_trailer')
-        if load.vehicle == 'Trailer': fill(load,'body','Tautliner','body','default_body')
-    if load.service=='FTL' and load.vehicle in ('Trailer','Trailer Mega'):
-        fill(load,'linear_meters',Decimal('13.6'),'linear_meters','ftl_length')
-    if load.service_code=='NTIE1': fill(load,'weight_kg',Decimal('24000'),'weight_kg','ntie1_weight')
+        if load.service not in DEF.no_default_vehicle_services: fill(load,'vehicle',DEF.vehicle,'vehicle','default_trailer')
+        if load.vehicle == DEF.vehicle: fill(load,'body',DEF.trailer_body,'body','default_body')
+    if load.service=='FTL' and load.vehicle in DEF.ftl_full_length_vehicles:
+        fill(load,'linear_meters',DEF.ftl_linear_meters,'linear_meters','ftl_length')
+    # C-005 (docs/rule-conflicts.md): service-code weight kept until the operator decides.
+    fill(load,'weight_kg',PACK.services.code_weights_kg.get(load.service_code),'weight_kg','ntie1_weight')
     cid=client_id(load.customer)
-    if rules.enabled['norauto'] and norauto_matches(load,normalized):
-        for attr,value in [('service','FTL'),('weight_kg',Decimal('20000')),('linear_meters',Decimal('13.6')),('adr',False),('palletized',False)]:
+    if rules.enabled[CR.norauto_multidrop.switch] and norauto_matches(load,normalized):
+        for attr,value in CR.norauto_multidrop.fill.model_dump().items():
             fill(load,attr,value,attr,'norauto_exact_multidrop')
     if load.service=='GROUPAGE' and load.packages:
         calculated=dimension_meters(load)
@@ -78,43 +79,44 @@ def rule_apply(raw: Load, rules: Rules):
         elif calculated is not None and load.linear_meters!=calculated:
             issues.append(Issue(field='linear_meters',message='ML explicitos distintos del calculo por dimensiones: se conserva el dato actual para revision'))
     if load.service=='GROUPAGE' and not load.packages and load.euro_pallets_confirmed and load.pallets is not None:
-        fill(load,'linear_meters',Decimal(load.pallets)*Decimal('.40'),'linear_meters','euro_pallets')
-    if cid=='LG' and load.service=='GROUPAGE' and rules.enabled['lg']:
-        fill(load,'weight_kg',Decimal('2000'),'weight_kg','lg_weight_missing')
-        if not load.packages:fill(load,'linear_meters',Decimal('5'),'linear_meters','lg_length_missing')
-    if cid=='DIVERSEY' and normalized(load.origin.locality)=='ILLESCAS' and rules.enabled['diversey']:
+        fill(load,'linear_meters',Decimal(load.pallets)*DEF.euro_pallet_linear_meters,'linear_meters','euro_pallets')
+    lg=CR.lg_groupage
+    if cid==lg.customer and load.service==lg.service and rules.enabled[lg.switch]:
+        fill(load,'weight_kg',lg.weight_kg,'weight_kg','lg_weight_missing')
+        if not load.packages:fill(load,'linear_meters',lg.linear_meters_without_packages,'linear_meters','lg_length_missing')
+    dv=CR.diversey_illescas
+    if cid==dv.customer and normalized(load.origin.locality)==dv.origin_locality and rules.enabled[dv.switch]:
         if load.adr is False: issues.append(Issue(field='adr',message='Excepcion a Diversey ADR: revisar expresamente antes de copiar'))
-        fill(load,'adr',True,'adr','diversey_adr');fill(load,'palletized',True,'palletized','diversey_palletized')
+        fill(load,'adr',dv.adr,'adr','diversey_adr');fill(load,'palletized',dv.palletized,'palletized','diversey_palletized')
         # Only fill a wholly absent time window. Never mix an explicit time with a historical endpoint.
         if load.pickup.start is None:
-            fill(load.pickup,'start',__import__('datetime').time(10),'pickup.start','diversey_times')
-            if load.pickup.start is not None:fill(load.pickup,'end',__import__('datetime').time(19),'pickup.end','diversey_times')
-        if load.delivery.date is None and load.pickup.date: fill(load.delivery,'date',load.pickup.date+timedelta(days=1),'delivery.date','diversey_nextday')
-        fill(load.delivery,'start',__import__('datetime').time(6),'delivery.start','diversey_time_missing')
-    if cid in ('DANONE','LOREAL','DANONE_SIGUENZA') and rules.enabled['danone' if cid!='LOREAL' else 'loreal']:
+            fill(load.pickup,'start',dv.pickup_start,'pickup.start','diversey_times')
+            if load.pickup.start is not None:fill(load.pickup,'end',dv.pickup_end,'pickup.end','diversey_times')
+        if load.delivery.date is None and load.pickup.date: fill(load.delivery,'date',load.pickup.date+timedelta(days=dv.delivery_offset_days),'delivery.date','diversey_nextday')
+        fill(load.delivery,'start',dv.delivery_start,'delivery.start','diversey_time_missing')
+    non_adr=next((r for r in CR.non_adr if r.customer==cid),None)
+    if non_adr and rules.enabled[non_adr.switch]:
         fill(load,'adr',False,'adr','client_nonadr')
-        if cid!='DANONE_SIGUENZA': fill(load,'palletized',True,'palletized','client_palletized')
-    if cid=='PEPCO' and rules.enabled['pepco'] and load.service in (None,'FTL'):
-        fill(load,'service','FTL','service','pepco_ftl');fill(load,'weight_kg',Decimal(12000),'weight_kg','pepco_weight')
-        fill(load,'linear_meters',Decimal('13.6'),'linear_meters','pepco_length')
-        fill(load.pickup,'start',__import__('datetime').time(13),'pickup.start','pepco_time')
-        if load.delivery.date is None and load.pickup.date: fill(load.delivery,'date',load.pickup.date+timedelta(days=1),'delivery.date','pepco_nextday')
+        if non_adr.palletized is not None: fill(load,'palletized',non_adr.palletized,'palletized','client_palletized')
+    pp=CR.pepco_ftl
+    if cid==pp.customer and rules.enabled[pp.switch] and load.service in pp.applies_to_services:
+        fill(load,'service',pp.service,'service','pepco_ftl');fill(load,'weight_kg',pp.weight_kg,'weight_kg','pepco_weight')
+        fill(load,'linear_meters',pp.linear_meters,'linear_meters','pepco_length')
+        fill(load.pickup,'start',pp.pickup_start,'pickup.start','pepco_time')
+        if load.delivery.date is None and load.pickup.date: fill(load.delivery,'date',load.pickup.date+timedelta(days=pp.delivery_offset_days),'delivery.date','pepco_nextday')
         if load.delivery.start is None:
-            fill(load.delivery,'start',__import__('datetime').time(11),'delivery.start','pepco_times')
-            if load.delivery.start is not None:fill(load.delivery,'end',__import__('datetime').time(14),'delivery.end','pepco_times')
-    if cid=='NORAUTO' and load.service_code=='NT014' and not norauto_matches(load,normalized): issues.append(Issue(field='service',message='Norauto NT014 no coincide con el itinerario confirmado: no se aplica el patron'))
+            fill(load.delivery,'start',pp.delivery_start,'delivery.start','pepco_times')
+            if load.delivery.start is not None:fill(load.delivery,'end',pp.delivery_end,'delivery.end','pepco_times')
+    if cid==CR.norauto_multidrop.customer and load.service_code==CR.norauto_multidrop.service_code and not norauto_matches(load,normalized): issues.append(Issue(field='service',message='Norauto NT014 no coincide con el itinerario confirmado: no se aplica el patron'))
     if rules.enabled['goods']:
-        goods={'LG':('Electronica y electrodomesticos paletizados','Palletized electronics and household appliances'),
-               'SEB':('Peque\u00f1os electrodom\u00e9sticos','Small household appliances'),'MANGO':('Ropa','Clothing'),
-               'DANONE':('Agua paletizada','Palletized water'),'DANONE_SIGUENZA':('Agua paletizada','Palletized water'),
-               'DIVERSEY':('Productos ADR paletizados','Palletized ADR products'),
-               'XPO':('Mercanc\u00eda paletizada','Palletized goods'),'IDLOG':('Mercanc\u00eda paletizada','Palletized goods')}
+        goods=PACK.customers.goods
         if load.goods_es is None and load.goods_en is None and cid in goods:
-            if cid!='DIVERSEY' or load.adr is True:
+            if cid not in PACK.customers.goods_require_adr or load.adr is True:
                 fill(load,'goods_es',goods[cid][0],'goods_es','client_goods');fill(load,'goods_en',goods[cid][1],'goods_en','client_goods')
-    if 'refrigerated_ok' not in load.options: load.options['refrigerated_ok']=cid!='FASSA'
+    # C-004 (docs/rule-conflicts.md): refrigerated default kept until the operator decides.
+    if 'refrigerated_ok' not in load.options: load.options['refrigerated_ok']=cid not in PACK.customers.refrigerated_not_ok
     note=rules.notes.get(cid,'')
-    if cid=='SEB' and normalized(load.origin.center)!='DHL ONTIGOLA':
+    if cid==CR.seb_note.customer and normalized(load.origin.center)!=CR.seb_note.requires_origin_center:
         note='';issues.append(Issue(field='origin.center',message='Nota SEB requiere centro DHL Ontigola confirmado'))
     if cid is None and load.customer: issues.append(Issue(field='customer',message='Cliente sin reglas particulares: no se extrapolan notas'))
     for path,value in flatten(raw.model_dump(mode='json')).items():
@@ -129,19 +131,19 @@ def validate(load: Load):
     for field,value in [('reference',load.reference),('service',load.service),('pickup.date',load.pickup.date),('delivery.date',load.delivery.date),('goods_es',load.goods_es),('goods_en',load.goods_en)]:
         if value is None or value=='': error(field,'Campo necesario por confirmar')
     for side,p in route_places(load):
-        if p.country not in CATALOG['NombresPaises'] or p.country=='Pa\u00eds por defecto': error(side+'.country','Pais no confirmado o fuera de catalogo')
-        if not p.locality or len(p.locality)>60: error(side+'.locality','Localidad necesaria, maximo 60 caracteres')
-        pattern=r'[0-9]{5}' if p.country=='Espa\u00f1a' else r'[0-9]{4}(?:-[0-9]{3})?' if p.country=='Portugal' else r'.{2,12}'
+        if p.country not in CATALOG['NombresPaises'] or p.country in VAL.forbidden_countries: error(side+'.country','Pais no confirmado o fuera de catalogo')
+        if not p.locality or len(p.locality)>VAL.locality_max_chars: error(side+'.locality',f'Localidad necesaria, maximo {VAL.locality_max_chars} caracteres')
+        pattern=VAL.postcode_patterns.get(p.country,VAL.postcode_pattern_other)
         if not p.postcode or not re.fullmatch(pattern,p.postcode): error(side+'.postcode','Codigo postal ausente o incompatible con el pais')
     issues.extend(route_issues(load))
     if load.vehicle not in CATALOG['NombresVehiculos']: error('vehicle','Vehiculo fuera del catalogo real')
-    if load.service=='RIGID' and load.vehicle in ('Trailer','Trailer Mega'): error('vehicle','Un servicio rigido no se asigna a un trailer')
+    if load.service=='RIGID' and load.vehicle in DEF.rigid_forbidden_vehicles: error('vehicle','Un servicio rigido no se asigna a un trailer')
     if load.weight_kg is None or load.weight_kg<=0: error('weight_kg','Peso real por confirmar (no capacidad del camion)')
     if load.linear_meters is None or load.linear_meters<=0: error('linear_meters','Metros lineales por confirmar')
     if load.pickup.date and load.delivery.date and load.delivery.date<load.pickup.date: error('delivery.date','Descarga anterior a recogida')
     if load.adr is None: issues.append(Issue(field='adr',message='ADR no confirmado: se deja vacio, no se interpreta como N'))
     for key,value in flatten(load.model_dump(mode='json')).items():
-        if isinstance(value,str) and (any(c in value for c in '\r\n\t\x00') or value.lstrip().startswith(('=','+','-','@'))):
+        if isinstance(value,str) and (any(c in value for c in VAL.control_chars) or value.lstrip().startswith(tuple(VAL.formula_prefixes))):
             error(key,'Valor con controles o formula de hoja de calculo: revisar, no se ejecuta')
     return issues
 
@@ -155,7 +157,7 @@ def flatten(d,prefix=''):
     return out
 
 def amount(v,places=None):
-    if v is None:return 'Por confirmar / To be confirmed'
+    if v is None:return OUT.pending
     v=Decimal(v)
     if places is not None: v=v.quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
     text=format(v,'f')
@@ -163,7 +165,7 @@ def amount(v,places=None):
     return text.replace('.',',')
 
 def window(w):
-    result=w.date.strftime('%d/%m/%Y') if w.date else 'Por confirmar / To be confirmed'
+    result=w.date.strftime('%d/%m/%Y') if w.date else OUT.pending
     if w.start:result+=', '+w.start.strftime('%H:%M')
     if w.end:result+='\u2013'+w.end.strftime('%H:%M')
     return result
@@ -186,50 +188,55 @@ def estimate(load, rates):
     best=max(x[0] for x in matches); selected=[x for x in matches if x[0]==best]
     values=sorted(x[1] for x in selected);n=len(values)
     median=values[n//2] if n%2 else (values[n//2-1]+values[n//2])/2
-    price=(median/Decimal(25)).quantize(Decimal(1),rounding=ROUND_HALF_UP)*25
+    step=OUT.market_rounding_eur
+    price=(median/step).quantize(Decimal(1),rounding=ROUND_HALF_UP)*step
     return price,[{'id':x[2].id,'source':x[2].source,'value':str(x[1])} for x in selected]
 
 def render(raw: Load, rules: Rules=DEFAULT_RULES, rates=(), reviewed=False):
     load,provenance,issues,note=rule_apply(raw,rules);issues+=validate(load)
     market,basis=estimate(load,rates)
-    route_title=' \u2192 '.join((p.locality or '?').upper() for _,p in route_places(load))
-    header=f"{load.pickup.date.strftime('%d/%m/%Y') if load.pickup.date else 'Por confirmar'} \u2014 {route_title} \u2014 Ref.: {load.reference or '?'}"
-    types=[{'FTL':'FTL','GROUPAGE':'Grupaje / Groupage','RIGID':'Rigido completo / Full rigid'}.get(load.service,'Por confirmar'),load.vehicle or '',load.body or '']
+    L=OUT.labels;U=OUT.unknown;euro=OUT.currency_suffix
+    route_title=' \u2192 '.join((p.locality or U).upper() for _,p in route_places(load))
+    header=f"{load.pickup.date.strftime('%d/%m/%Y') if load.pickup.date else OUT.pending_short} \u2014 {route_title} \u2014 {OUT.reference_prefix}{load.reference or U}"
+    types=[OUT.service_text.get(load.service,OUT.pending_short),load.vehicle or '',load.body or '']
     vehicle=' '.join(x for x in types[1:] if x)
-    type_line=' \u00b7 '.join([types[0],vehicle]+([amount(load.weight_kg/1000)+' t'] if load.weight_kg is not None else [])+([amount(load.linear_meters)+' m'] if load.linear_meters is not None else [])+(['ADR'] if load.adr is True else [])+(['paletizado / palletized'] if load.palletized is True else []))
-    fields=[('Origen','Origin',load.origin.postcode or '?'),('Destino','Destination',load.destination.postcode or '?'),('Tipo','Type',type_line),
-            ('Mercanc\u00eda','Goods',(load.goods_es or '?')+' / '+(load.goods_en or '?')),('Recogida','Pickup',window(load.pickup)),('Descarga','Delivery',window(load.delivery)),
-            ('Precio cliente','Client price',amount(load.client_price_eur,2)+(' \u20ac' if load.client_price_eur is not None else '')),
-            ('Precio mercado estimado','Estimated market price',amount(market)+(' \u20ac' if market is not None else ''))]
+    type_line=' \u00b7 '.join([types[0],vehicle]+([amount(load.weight_kg/1000)+' t'] if load.weight_kg is not None else [])+([amount(load.linear_meters)+' m'] if load.linear_meters is not None else [])+([OUT.type_flags['adr']] if load.adr is True else [])+([OUT.type_flags['palletized']] if load.palletized is True else []))
+    fields=[(*L.origin,load.origin.postcode or U),(*L.destination,load.destination.postcode or U),(*L.type,type_line),
+            (*L.goods,(load.goods_es or U)+' / '+(load.goods_en or U)),(*L.pickup,window(load.pickup)),(*L.delivery,window(load.delivery)),
+            (*L.client_price,amount(load.client_price_eur,2)+(euro if load.client_price_eur is not None else '')),
+            (*L.market_price,amount(market)+(euro if market is not None else ''))]
     # Stops keep route order; only postcodes appear in their address fields.
     if load.intermediate_stops:
-        fields[1:1]=[(f'Parada {i+1}',f'Stop {i+1}',stop.place.postcode or '?') for i,stop in enumerate(load.intermediate_stops)]
-        delivery_index=next(i for i,f in enumerate(fields) if f[1]=='Delivery')
-        fields[delivery_index:delivery_index]=[((f'Carga parada {i+1}' if stop.action=='PICKUP' else f'Descarga parada {i+1}'),(f'Stop {i+1} pickup' if stop.action=='PICKUP' else f'Stop {i+1} delivery'),window(stop.window)) for i,stop in enumerate(load.intermediate_stops)]
+        fields[1:1]=[(L.stop[0].format(n=i+1),L.stop[1].format(n=i+1),stop.place.postcode or U) for i,stop in enumerate(load.intermediate_stops)]
+        delivery_index=next(i for i,f in enumerate(fields) if f[1]==L.delivery[1])
+        stop_label=lambda stop:L.stop_pickup if stop.action=='PICKUP' else L.stop_delivery
+        fields[delivery_index:delivery_index]=[(stop_label(stop)[0].format(n=i+1),stop_label(stop)[1].format(n=i+1),window(stop.window)) for i,stop in enumerate(load.intermediate_stops)]
     def md_escape(v):return re.sub(r'([\\`*_{}\[\]<>])',r'\\\1',str(v))
     md='**'+md_escape(header)+'**\n'+'\n'.join(f'**{es}** / *{en}*: {md_escape(value)}' for es,en,value in fields)
     plain=header+'\n'+'\n'.join(f'{es} / {en}: {value}' for es,en,value in fields)
     rich='<strong>'+html.escape(header)+'</strong><br>'+'<br>'.join(f'<strong>{html.escape(es)}</strong> / <em>{en}</em>: {html.escape(value)}' for es,en,value in fields)
-    if note:md+='\nNOTA: '+md_escape(note);plain+='\nNOTA: '+note;rich+='<br>NOTA: '+html.escape(note)
-    row=['']*26
-    row[:13]=[load.reference or '',load.pickup.date.strftime('%d/%m/%Y') if load.pickup.date else '',load.origin.country or '',(load.origin.postcode or '')[:4] if load.origin.country=='Portugal' else load.origin.postcode or '',load.origin.locality or '',load.destination.country or '',(load.destination.postcode or '')[:4] if load.destination.country=='Portugal' else load.destination.postcode or '',load.destination.locality or '',{'FTL':'Tr\u00e1ilers Completos','GROUPAGE':'Grupajes','RIGID':'R\u00edgidos Completos'}.get(load.service,''),load.vehicle or '','Carga General',amount(load.weight_kg/1000) if load.weight_kg is not None else '',amount(load.linear_meters) if load.linear_meters is not None else '']
+    # C-001 (docs/rule-conflicts.md): note after both prices until the operator decides.
+    if note:md+='\n'+OUT.note_prefix+md_escape(note);plain+='\n'+OUT.note_prefix+note;rich+='<br>'+OUT.note_prefix+html.escape(note)
+    T=OUT.tsv;pt_digits=T.portuguese_postcode_digits
+    row=['']*T.columns
+    row[:13]=[load.reference or '',load.pickup.date.strftime('%d/%m/%Y') if load.pickup.date else '',load.origin.country or '',(load.origin.postcode or '')[:pt_digits] if load.origin.country==PORTUGAL else load.origin.postcode or '',load.origin.locality or '',load.destination.country or '',(load.destination.postcode or '')[:pt_digits] if load.destination.country==PORTUGAL else load.destination.postcode or '',load.destination.locality or '',OUT.service_tsv.get(load.service,''),load.vehicle or '',T.cargo_type,amount(load.weight_kg/1000) if load.weight_kg is not None else '',amount(load.linear_meters) if load.linear_meters is not None else '']
     sn=lambda v: 'S' if v is True else 'N' if v is False else ''
     row[13:15]=[sn(load.adr),sn(load.palletized)]
-    for index,key in [(15,'pallet_exchange'),(16,'gps'),(17,'top'),(18,'side'),(19,'rear'),(20,'refrigerated_ok'),(21,'low_side_ok'),(22,'same_specialty'),(25,'alert')]:row[index]=sn(load.options.get(key))
+    for key,index in T.option_columns.items():row[index]=sn(load.options.get(key))
+    CL=T.comment_labels
     def comment(label,w):
         if not w.date:return ''
         s=f'{label}: '+w.date.strftime('%d/%m/%Y')
-        if w.start:s+=(' de ' if w.end else ' a las ')+w.start.strftime('%H:%M')
-        if w.end:s+=' a '+w.end.strftime('%H:%M')
+        if w.start:s+=(CL['from'] if w.end else CL['at'])+w.start.strftime('%H:%M')
+        if w.end:s+=CL['to']+w.end.strftime('%H:%M')
         return s+'.'
     intermediate_comments=[]
     for i,stop in enumerate(load.intermediate_stops):
-        action='Carga' if stop.action=='PICKUP' else 'Descarga'
-        label=f'Parada {i+1} {action} {stop.place.postcode or "?"} {stop.place.locality or "?"}'
+        label=CL['stop'].format(n=i+1,action=CL[stop.action],postcode=stop.place.postcode or U,locality=stop.place.locality or U)
         intermediate_comments.append(comment(label,stop.window))
-    row[23]=' '.join(filter(None,[comment('Carga',load.pickup),*intermediate_comments,comment('Descarga',load.delivery)]))
-    if len(row[23])>500:issues.append(Issue(field='intermediate_stops',message='Comentarios superan 500 caracteres; no se truncan paradas',severity='error'))
-    row[24]=''
+    row[T.comment_column]=' '.join(filter(None,[comment(CL['pickup'],load.pickup),*intermediate_comments,comment(CL['delivery'],load.delivery)]))
+    if len(row[T.comment_column])>T.comment_max_chars:issues.append(Issue(field='intermediate_stops',message=f'Comentarios superan {T.comment_max_chars} caracteres; no se truncan paradas',severity='error'))
+    row[T.price_column]=''
     can_export=reviewed and not any(i.severity=='error' for i in issues)
     fingerprint=hashlib.sha256(json.dumps(load.model_dump(mode='json',exclude={'source_hash'}),sort_keys=True,ensure_ascii=True).encode()).hexdigest()
     return {'load':load.model_dump(mode='json'),'provenance':provenance,'issues':[i.model_dump() for i in issues],

@@ -36,3 +36,22 @@ Extension posterior: modelo tipado de paradas intermedias y dimensiones, aliases
 La formula dimensional solo se usa en grupaje, con confirmacion y ML ausentes. Los valores actuales prevalecen. Una regresion del ensayo de navegador esperaba incorrectamente reemplazar 13,6 m recuperados del historial: se corrigio el ensayo para vaciar ese valor de forma expresa, sin cambiar la regla del programa. Se mantienen el limite de comentarios, el bloqueo de rutas incompletas y el rechazo de precios directos para multientrega.
 
 La extension agrega 39 casos a los 78 existentes. El estado actual y la ejecucion CI de 117 pruebas estan en evidence/ci-verification.json. Persisten exclusivamente los gates de aceptacion real/despliegue y la evaluacion de capturas/tarifas reales; no se consideran completados por los tests sinteticos.
+
+
+## D-004 - Motor en navegador para el portatil corporativo (aprobada 01/12/2026)
+
+Contexto: el uso final es el navegador del portatil corporativo Windows, sin instalar Python, Docker, Node, VPN ni herramientas de desarrollo. La app actual exige Python y un servidor loopback. El usuario aprobo la arquitectura el 01/12/2026.
+
+Decision: motor TypeScript ejecutado en el navegador que consume el paquete de reglas (D-005). El motor Python se conserva como referencia: CI exigira salidas identicas byte a byte (texto Markdown/plano/HTML y TSV) sobre un corpus sintetico compartido. Interfaz basada en `static/`, historial en IndexedDB con copia exportable, portapapeles con HTML y texto plano, XLSX con libreria empaquetada. Se distribuye como un unico HTML autocontenido; la via de entrega (fichero local u hospedaje estatico con Cloudflare Access sin API ni base de datos) requiere autorizacion de XPO (T-025).
+
+Alternativas descartadas como via principal: Pyodide (sin duplicar algoritmo, pero >10 MB, arranque lento, no funciona desde file:// y expuesto a proxies corporativos); Worker Python + D1 de PR #4 (persiste cargas en un servicio externo). Revisable: si la equivalencia TS/Python resulta costosa de mantener, Pyodide sigue disponible.
+
+Limites: el corpus generado por el motor Python sirve para equivalencia entre implementaciones; no sustituye la evidencia primaria (plantilla auditada, reglas del operador, aceptacion T-008).
+
+## D-005 - Paquete de reglas unico (T-018)
+
+`rules/xpo-rules-pack.json` (`xpo-rules-pack@1`, version 1.0.0) contiene todos los datos de reglas: paises, alias de clientes, mercancias, centros y alias de localidad, codigos de servicio, defaults, reglas parametrizadas por cliente (LG, Diversey, Danone/L'Oreal, PEPCO, Norauto, SEB), contrato de salida (etiquetas ES/EN, TSV, comentarios), validacion y vocabulario de parsers. Fija el SHA-256 de `evidence/template-audit.json`; si no coincide, la carga falla. `loadstudio/rules_pack.py` lo valida con esquema estricto y coherencia cruzada (clientes con alias, switches conocidos, columnas TSV sin solape, codigos FOTE con regla).
+
+Los algoritmos siguen en codigo y no se ejecuta nada del paquete. Un cambio de regla es un cambio de datos versionado, con prueba, compartido por Python y TypeScript.
+
+Evidencia de no regresion: 117 pruebas previas sin cambios mas 9 nuevas (126 PASS). Ademas, un arnes de caracterizacion temporal comparo el motor de `bf48cc4` con el refactorizado sobre 14 634 cargas sinteticas (40 151 renderizados con variantes de reglas, tarifas y revision, 5 405 exportables), 7 entradas FOTE/texto y las constantes publicas: salida JSON identica byte a byte (SHA-256 `48e7f10c...92ae`). Una mutacion deliberada del paquete (LG 2000 -> 2001 kg) fue detectada, y una plantilla alterada fue rechazada por hash. El arnes no se versiona: T-019 lo sustituye por un corpus revisado y estable.

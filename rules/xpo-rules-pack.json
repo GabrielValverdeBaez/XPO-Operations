@@ -1,0 +1,220 @@
+{
+  "schema": "xpo-rules-pack@1",
+  "pack_version": "1.0.0",
+  "effective_date": "2026-10-20",
+  "source": "Reglas del operador confirmadas el 20/10/2026 (docs/customer-rules.md). Extraidas sin cambio de comportamiento de loadstudio/engine.py, route_features.py e ingest.py en bf48cc4.",
+  "pending_decisions": "docs/rule-conflicts.md: C-001..C-007 conservan el comportamiento actual hasta decision del operador.",
+  "template_audit": {
+    "path": "evidence/template-audit.json",
+    "sha256": "268b4d1ed6c51ae380bd39a4becf74f590fc4e65bcf4e7b49ae0cb3c6a1611c7"
+  },
+  "default_rules": {
+    "revision": 1,
+    "reason": "Reglas del operador confirmadas el 20/10/2026",
+    "notes": {
+      "SEB": "Adelantar hora de posicionamiento. Indicar matrículas.",
+      "TCL": "Indicar matrículas.",
+      "MATTEL": "Indicar matrículas y nombre del conductor."
+    },
+    "enabled": ["defaults", "lg", "diversey", "danone", "loreal", "pepco", "norauto", "goods", "centers"]
+  },
+  "countries": {
+    "ES": "España",
+    "PT": "Portugal",
+    "FR": "Francia",
+    "DE": "Alemania",
+    "IT": "Italia",
+    "NL": "Holanda",
+    "BE": "Bélgica",
+    "GB": "Reino Unido"
+  },
+  "customers": {
+    "aliases": {
+      "LG": "LG",
+      "LX PANTOS": "LG",
+      "LG ELECTRONICS": "LG",
+      "GROUPE SEB": "SEB",
+      "TCL": "TCL",
+      "MATTEL": "MATTEL",
+      "DIVERSEY": "DIVERSEY",
+      "AGUAS DANONE": "DANONE",
+      "DANONE SIGUENZA": "DANONE_SIGUENZA",
+      "L'OREAL": "LOREAL",
+      "LOREAL": "LOREAL",
+      "PEPCO": "PEPCO",
+      "NORAUTO": "NORAUTO",
+      "FASSA": "FASSA",
+      "MANGO": "MANGO",
+      "ID LOGISTICS": "IDLOG",
+      "XPO TRANSPORT SOLUTIONS SPAIN SL": "XPO"
+    },
+    "goods": {
+      "LG": ["Electronica y electrodomesticos paletizados", "Palletized electronics and household appliances"],
+      "SEB": ["Pequeños electrodomésticos", "Small household appliances"],
+      "MANGO": ["Ropa", "Clothing"],
+      "DANONE": ["Agua paletizada", "Palletized water"],
+      "DANONE_SIGUENZA": ["Agua paletizada", "Palletized water"],
+      "DIVERSEY": ["Productos ADR paletizados", "Palletized ADR products"],
+      "XPO": ["Mercancía paletizada", "Palletized goods"],
+      "IDLOG": ["Mercancía paletizada", "Palletized goods"]
+    },
+    "goods_require_adr": ["DIVERSEY"],
+    "refrigerated_not_ok": ["FASSA"]
+  },
+  "centers": {
+    "codes": {
+      "XPO LEGANES": "28911",
+      "XPO LEDONO": "15189",
+      "XPO CULLEREDO": "15189",
+      "XPO ARRUBAL": "26150",
+      "XPO LOGRONO": "26150",
+      "XPO PAMPLONA IMARCOAIN": "31119",
+      "XPO IMARCOAIN": "31119",
+      "XPO SANTURTZI": "48980",
+      "CELERITAS ALOVERA": "19208",
+      "NORAUTO SESENA DHL": "45224",
+      "DHL ONTIGOLA": "45340",
+      "XPO LISBOA FORTE DA CASA": "2625-445",
+      "XPO POMBAL": "3100-354",
+      "XPO OPORTO CANELAS": "4410-528",
+      "XPO BURGOS": "09006"
+    },
+    "portuguese": ["XPO LISBOA FORTE DA CASA", "XPO POMBAL", "XPO OPORTO CANELAS"],
+    "locality_aliases": [
+      {"country": "ESPANA", "locality": "ONTIGOLA", "postcode": "45340"},
+      {"country": "ESPANA", "locality": "BURGOS", "postcode": "09001"},
+      {"country": "PORTUGAL", "locality": "CARNAXIDE", "postcode": "2795"}
+    ]
+  },
+  "services": {
+    "codes": {"T100": "FTL", "TR014": "FTL", "NTIE1": "FTL", "NT214": "GROUPAGE"},
+    "vehicle_aliases": {"TAUTLINER STANDARD": {"vehicle": "Trailer", "body": "Tautliner"}},
+    "code_weights_kg": {"NTIE1": "24000"}
+  },
+  "defaults": {
+    "vehicle": "Trailer",
+    "no_default_vehicle_services": ["RIGID"],
+    "trailer_body": "Tautliner",
+    "ftl_full_length_vehicles": ["Trailer", "Trailer Mega"],
+    "ftl_linear_meters": "13.6",
+    "euro_pallet_linear_meters": "0.40",
+    "dimension_width_divisor_m": "2.40",
+    "rigid_forbidden_vehicles": ["Trailer", "Trailer Mega"]
+  },
+  "customer_rules": {
+    "lg_groupage": {"customer": "LG", "switch": "lg", "service": "GROUPAGE", "weight_kg": "2000", "linear_meters_without_packages": "5"},
+    "diversey_illescas": {
+      "customer": "DIVERSEY", "switch": "diversey", "origin_locality": "ILLESCAS",
+      "adr": true, "palletized": true,
+      "pickup_start": "10:00", "pickup_end": "19:00",
+      "delivery_offset_days": 1, "delivery_start": "06:00"
+    },
+    "non_adr": [
+      {"customer": "DANONE", "switch": "danone", "palletized": true},
+      {"customer": "LOREAL", "switch": "loreal", "palletized": true},
+      {"customer": "DANONE_SIGUENZA", "switch": "danone", "palletized": null}
+    ],
+    "pepco_ftl": {
+      "customer": "PEPCO", "switch": "pepco", "applies_to_services": [null, "FTL"],
+      "service": "FTL", "weight_kg": "12000", "linear_meters": "13.6",
+      "pickup_start": "13:00", "delivery_offset_days": 1,
+      "delivery_start": "11:00", "delivery_end": "14:00"
+    },
+    "norauto_multidrop": {
+      "customer": "NORAUTO", "switch": "norauto", "service_code": "NT014",
+      "applies_to_services": [null, "FTL"], "stop_count": 3, "intermediate_action": "DELIVERY",
+      "countries": ["ES", "ESPANA"],
+      "origin_localities": ["SESENA"],
+      "intermediate_localities": ["LOGRONO"],
+      "intermediate_center_localities": {"ARRUBAL": ["XPO ARRUBAL", "XPO LOGRONO"]},
+      "destination_localities": ["PAMPLONA", "IMARCOAIN"],
+      "fill": {"service": "FTL", "weight_kg": "20000", "linear_meters": "13.6", "adr": false, "palletized": false}
+    },
+    "seb_note": {"customer": "SEB", "requires_origin_center": "DHL ONTIGOLA"}
+  },
+  "output": {
+    "pending": "Por confirmar / To be confirmed",
+    "pending_short": "Por confirmar",
+    "unknown": "?",
+    "currency_suffix": " €",
+    "note_prefix": "NOTA: ",
+    "reference_prefix": "Ref.: ",
+    "service_text": {"FTL": "FTL", "GROUPAGE": "Grupaje / Groupage", "RIGID": "Rigido completo / Full rigid"},
+    "service_tsv": {"FTL": "Tráilers Completos", "GROUPAGE": "Grupajes", "RIGID": "Rígidos Completos"},
+    "type_flags": {"adr": "ADR", "palletized": "paletizado / palletized"},
+    "labels": {
+      "origin": ["Origen", "Origin"],
+      "destination": ["Destino", "Destination"],
+      "type": ["Tipo", "Type"],
+      "goods": ["Mercancía", "Goods"],
+      "pickup": ["Recogida", "Pickup"],
+      "delivery": ["Descarga", "Delivery"],
+      "client_price": ["Precio cliente", "Client price"],
+      "market_price": ["Precio mercado estimado", "Estimated market price"],
+      "stop": ["Parada {n}", "Stop {n}"],
+      "stop_pickup": ["Carga parada {n}", "Stop {n} pickup"],
+      "stop_delivery": ["Descarga parada {n}", "Stop {n} delivery"]
+    },
+    "tsv": {
+      "columns": 26,
+      "cargo_type": "Carga General",
+      "portuguese_postcode_digits": 4,
+      "comment_column": 23,
+      "price_column": 24,
+      "comment_max_chars": 500,
+      "comment_labels": {"pickup": "Carga", "delivery": "Descarga", "stop": "Parada {n} {action} {postcode} {locality}", "PICKUP": "Carga", "DELIVERY": "Descarga", "from": " de ", "at": " a las ", "to": " a "},
+      "option_columns": {
+        "pallet_exchange": 15, "gps": 16, "top": 17, "side": 18, "rear": 19,
+        "refrigerated_ok": 20, "low_side_ok": 21, "same_specialty": 22, "alert": 25
+      }
+    },
+    "market_rounding_eur": "25"
+  },
+  "validation": {
+    "forbidden_countries": ["País por defecto"],
+    "postcode_patterns": {"España": "[0-9]{5}", "Portugal": "[0-9]{4}(?:-[0-9]{3})?"},
+    "postcode_pattern_other": ".{2,12}",
+    "locality_max_chars": 60,
+    "formula_prefixes": ["=", "+", "-", "@"],
+    "control_chars": ["\r", "\n", "\t", "\u0000"]
+  },
+  "parsing": {
+    "months": [["jan", "ene"], ["feb"], ["mar"], ["apr", "abr"], ["may"], ["jun"], ["jul"], ["aug", "ago"], ["sep"], ["oct"], ["nov"], ["dec", "dic"]],
+    "goods": {
+      "OIL": ["Aceite", "Oil"],
+      "WATER": ["Agua", "Water"],
+      "ACEITE": ["Aceite", "Oil"],
+      "AGUA": ["Agua", "Water"],
+      "ROPA": ["Ropa", "Clothing"],
+      "CLOTHING": ["Ropa", "Clothing"]
+    },
+    "labels": {
+      "REFERENCIA": "reference", "REF": "reference", "CLIENTE": "customer", "CUSTOMER": "customer",
+      "ORIGEN": "origin", "ORIGIN": "origin", "DESTINO": "destination", "DESTINATION": "destination",
+      "RECOGIDA": "pickup", "PICKUP": "pickup", "CARGA": "pickup", "DESCARGA": "delivery", "DELIVERY": "delivery",
+      "PESO": "weight_kg", "WEIGHT": "weight_kg", "ML": "linear_meters", "METROS": "linear_meters",
+      "VEHICULO": "vehicle", "VEHICLE": "vehicle", "SERVICIO": "service", "SERVICE": "service",
+      "PRECIO CLIENTE": "client_price_eur", "CLIENT PRICE": "client_price_eur",
+      "MERCANCIA": "goods_es", "GOODS": "goods_es", "ADR": "adr",
+      "PALETIZADO": "palletized", "PALETS": "pallets", "PARADAS": "stop_count", "STOPS": "stop_count"
+    },
+    "yes_no": {"S": true, "SI": true, "YES": true, "N": false, "NO": false},
+    "services": {"FTL": "FTL", "GRUPAJE": "GROUPAGE", "GROUPAGE": "GROUPAGE", "RIGID": "RIGID"},
+    "fote_service_codes": ["T100", "TR014", "NTIE1", "NT214", "NT014"],
+    "xlsx_field_map": {
+      "Referencia": "reference", "Fecha disponibilidad": "pickup.date",
+      "País origen": "origin.country", "CP origen": "origin.postcode", "Localidad origen": "origin.locality",
+      "País destino": "destination.country", "CP destino": "destination.postcode", "Localidad destino": "destination.locality",
+      "Tipo Bolsa": "service", "Tipo Vehiculo": "vehicle", "Paradas": "stop_count", "Stops": "stop_count",
+      "Peso": "weight_t", "Largo": "linear_meters", "Adr": "adr", "Paletizado": "palletized"
+    },
+    "xlsx_import_fields": [
+      "reference", "customer", "origin.country", "origin.postcode", "origin.locality", "origin.center",
+      "destination.country", "destination.postcode", "destination.locality",
+      "pickup.date", "pickup.start", "pickup.end", "delivery.date", "delivery.start", "delivery.end",
+      "service", "vehicle", "weight_kg", "weight_t", "linear_meters", "adr", "palletized",
+      "goods_es", "goods_en", "client_price_eur", "stop_count"
+    ],
+    "max_batch_loads": 50
+  }
+}
