@@ -94,3 +94,8 @@ GitHub Actions run [39404120752](https://github.com/GabrielValverdeBaez/XPO-Oper
 ## Cierre tecnico de la extension
 
 Run [39406835670](https://github.com/GabrielValverdeBaez/XPO-Operations/actions/runs/39406835670), job 118574705486, head `2bc1e582fe3fe402c41ff4054494aa697833e70c`: SUCCESS. El runner prueba el merge temporal del PR `4401b47f958d8872a0c4778fb4e4548f449d2ef3`, no una fusion publicada en main. **117 tests, 19 hashes de fuentes y navegador conectado PASS**, incluidas paradas y ML por dimensiones. T-006 DONE. Totales: 11 DONE, 1 REVIEW (T-013), 2 BLOCKED (T-008/T-014). No se ha fusionado el PR ni instalado en el equipo del usuario.
+
+
+## Evidencia CI epoca 3 (T-017/T-018)
+
+Commit `d514c7f`, PR #6 (borrador, base `feat/load-studio-implementation-20261020`). Run pull_request [46666826436](https://github.com/GabrielValverdeBaez/XPO-Operations/actions/runs/46666826436): SUCCESS. 22 hashes de fuentes, **126 passed**, DAG, `node --check` y navegador conectado `smoke_browser.py` PASS. Run push [46666813423](https://github.com/GabrielValverdeBaez/XPO-Operations/actions/runs/46666813423): el intento 1 fallo al instalar las dependencias apt de Chromium por timeouts de los mirrors de Ubuntu; todos los pasos de codigo ya habian pasado. El intento 2, sin cambios, termino en SUCCESS. Esta evidencia no acredita commits posteriores ni la aceptacion operativa.
