@@ -56,6 +56,11 @@ La instalación de la skill y el repositorio GitHub son copias distintas: un com
 ## Persistir contactos y operaciones
 Leer [Caché privada](references/cache.md) para consultar o conservar contactos, rutas, viajes, precios y observaciones. Usar el snapshot privado existente para consultas documentales rápidas; distinguir rutas declaradas, viajes registrados y entregados. Después de incorporar datos observados, guardar y verificar la copia privada persistente. Mantener Directorio.xlsx como maestro y comprobar sus controles vigentes antes de recomendar. No guardar datos reales en GitHub ni confundir caché local con persistencia remota verificada.
 
+## Envío de ofertas y preferencias de correo
+Para cualquier oferta/cotización a transportistas, consultar la configuración privada vigente de altas y bajas junto al Directorio maestro y la lista actual de bajas del formulario habilitado. Unir las exclusiones vigentes con los bloqueos del Directorio, normalizar y deduplicar por correo exacto antes de validar destinatarios de To/CC/CCO. Si el mecanismo de preferencias está habilitado pero no es consultable, detener el envío e indicar el bloqueo; no asumir una lista vacía. No reintroducir una baja por histórico, caché ni otra lista.
+
+Incluir un pie con dos enlaces de alta y baja verificados, también en portugués cuando corresponda al destinatario. Usar enlaces HTML o URL completa en texto plano; mantener los enlaces y localizadores reales en configuración privada, nunca en el repositorio. En envíos masivos usar CCO para proveedores y no divulgar direcciones. No enviar sin petición de envío. Separar las bajas individuales del bloqueo de empresas; conservar histórico y evidencias. No añadir contactos referidos hasta verificar identidad y aceptación; no reactivar bajas de modo automático. La sincronización horaria debe registrar cada petición con trazabilidad e idempotencia, conservar el esquema y los bloqueos del maestro e informar errores de acceso sin declarar éxito.
+
 ## Validar
 - Wtransnet: ejecutar `python scripts/validate_wtransnet_rows.py` con TSV por stdin. Entregar 26 columnas, sin precios, sin Excel adjunto.
 - Directorio: ejecutar `python scripts/operations.py directory` con TSV por stdin: 19 columnas, sin escritura externa.
